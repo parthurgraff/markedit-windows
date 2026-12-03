@@ -7,7 +7,7 @@
     "dev": "tauri dev",
     "package": "tauri build --no-bundle",
     "test": "npm run build && jest --config CoreEditor/jest.config.js --runInBand && npm run test:preview",
-    "test:preview": "node --test scripts/preview.test.mjs scripts/formatting.test.mjs scripts/gfm.test.mjs scripts/export.test.mjs scripts/math.test.mjs scripts/recovery.test.mjs scripts/bundle.test.mjs",
+    "test:preview": "node --test scripts/preview.test.mjs scripts/formatting.test.mjs scripts/gfm.test.mjs scripts/export.test.mjs scripts/math.test.mjs scripts/recovery.test.mjs scripts/carry.test.mjs scripts/bundle.test.mjs",
     "typecheck": "tsc --project CoreEditor/tsconfig.json",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
     "test:ui": "node scripts/smoke.cjs",

@@ -14,6 +14,7 @@ import { cursorLineBoundaryBackward, cursorLineBoundaryForward, selectLineBounda
 import { isolateHistory } from '../CoreEditor/src/@vendor/commands/history';
 import { markdownPreview } from './preview.mjs';
 import { renderDiagram } from './diagrams.js';
+import { pairUp } from './carry.mjs';
 import { plainTextChanges, formattingState } from './formatting.mjs';
 import { exportDocument, mountPrintDocument } from './export.mjs';
 import { loadMath, renderMath } from './math-render.mjs';
@@ -22,6 +23,8 @@ import { createRecovery, indexedDbStore, webLocks } from './recovery.mjs';
 const $ = id => document.getElementById(id);
 let savedText = '', isBusy = false, loading = false, timer, renderGeneration = 0, scrollPending = false;
 let mermaidFile = false;
+// What each picture and diagram in the preview shows, so a rebuilt preview can keep it (see carry.mjs).
+const shownImages = new WeakMap(), shownDiagrams = new WeakMap();
 let prefs = {};
 try { prefs = JSON.parse(localStorage.getItem('preferences') || '{}'); } catch {}
 const persist = () => localStorage.setItem('preferences', JSON.stringify(prefs));
@@ -88,16 +91,40 @@ async function renderPreview(text, diagramDark = !!prefs.dark) {
       clearTimeout(timer); refresh();
     });
   }
+  // Every picture in the new preview loses its address here and is loaded through the app instead.
+  // This runs before diagrams are placed, so it sees only pictures that came from the document.
+  // A picture or notice already on screen for the same address stays until the new one is ready.
+  const oldImages = [...preview.querySelectorAll('img, .image-note')].filter(element => shownImages.has(element));
+  const newImages = [...fragment.querySelectorAll('img')];
+  const imagePairs = pairUp(oldImages.map(element => shownImages.get(element)), newImages.map(img => img.getAttribute('src') ?? ''));
+  const images = newImages.map((img, index) => {
+    const source = img.getAttribute('src'); img.removeAttribute('src');
+    const kept = imagePairs[index] ? oldImages[imagePairs[index].from] : null;
+    // The new element came from the sanitizer's inert document, where pictures never load.
+    // Bring it into this one so it can load off screen while the kept element stays in view.
+    if (kept) { img.replaceWith(kept); document.adoptNode(img); }
+    return {img, source, kept};
+  });
+  // Diagrams likewise: an unchanged one is kept as it is, and an edited one stays visible until redrawn.
+  const diagramKey = source => `${diagramDark}\0${source}`;
+  const wantedDiagrams = mermaidFile ? [{source: text, original: null}]
+    : [...fragment.querySelectorAll('pre > code.language-mermaid')].map(code => ({source: code.textContent, original: code.parentElement}));
+  const oldFigures = [...preview.querySelectorAll('.mermaid-diagram')].filter(figure => shownDiagrams.has(figure));
+  const diagramPairs = pairUp(oldFigures.map(figure => shownDiagrams.get(figure).key), wantedDiagrams.map(({source}) => diagramKey(source)), {allowStale: true});
   const diagrams = [];
-  const addDiagram = (source, original) => {
-    const figure = document.createElement('figure'); figure.className = 'mermaid-diagram';
-    figure.dataset.state = 'loading'; figure.textContent = 'Rendering diagram…';
+  wantedDiagrams.forEach(({source, original}, index) => {
+    const pair = diagramPairs[index];
+    let figure;
+    if (pair) {
+      figure = oldFigures[pair.from];
+      figure.dataset.state = pair.exact ? shownDiagrams.get(figure).state : 'loading';
+    } else {
+      figure = document.createElement('figure'); figure.className = 'mermaid-diagram';
+      figure.dataset.state = 'loading'; figure.textContent = 'Rendering diagram…';
+    }
     if (original) original.replaceWith(figure); else fragment.append(figure);
-    diagrams.push({source, figure});
-  };
-  if (mermaidFile) addDiagram(text);
-  else for (const code of fragment.querySelectorAll('pre > code.language-mermaid')) addDiagram(code.textContent, code.parentElement);
-  const images = [...fragment.querySelectorAll('img')].map(img => { const source = img.getAttribute('src'); img.removeAttribute('src'); return {img,source}; });
+    if (!pair?.exact) diagrams.push({source, figure});
+  });
   for(const link of fragment.querySelectorAll('a')) { link.removeAttribute('target'); link.rel='noreferrer noopener'; }
   const slugs=new Map();
   for(const heading of fragment.querySelectorAll('h1,h2,h3,h4,h5,h6')) { const base=heading.textContent.toLowerCase().trim().replace(/[^\p{L}\p{N}\s_-]/gu,'').replace(/\s/g,'-'); const count=slugs.get(base)||0;slugs.set(base,count+1);const slug=base+(count?`-${count}`:'');heading.dataset.anchor=slug;heading.id=`preview-heading-${slug}`; }
@@ -108,18 +135,29 @@ async function renderPreview(text, diagramDark = !!prefs.dark) {
     if(generation !== renderGeneration) return;
     if(katex) { for(const item of math) renderMath(katex, item); preview.scrollTop = oldScroll; }
   }
-  const renderedDiagrams = diagrams.map(({source, figure}) => renderDiagram(source, figure, diagramDark, () => generation === renderGeneration && figure.isConnected));
-  for(const {img,source} of images) {
+  const renderedDiagrams = diagrams.map(({source, figure}) => renderDiagram(source, figure, diagramDark, () => generation === renderGeneration && figure.isConnected)
+    .then(() => { if(figure.dataset.state !== 'loading') shownDiagrams.set(figure, {key: diagramKey(source), state: figure.dataset.state}); }));
+  for(const {img,source,kept} of images) {
     const data = source ? await window.desktop.image(source).catch(()=>null) : null;
     if(generation !== renderGeneration) return;
+    // The element now on screen for this picture: the one carried over, or the new one.
+    const showing = () => kept?.isConnected ? kept : img;
     const unavailable = () => {
-      if(generation !== renderGeneration || !img.isConnected)return;
+      const current = showing();
+      if(generation !== renderGeneration || !current.isConnected)return;
       const note=document.createElement('span'); note.className='image-note'; note.setAttribute('role','status');
       note.textContent=`Could not display image: ${img.alt || source || 'unavailable'}. Check or replace its image link in the editor.`;
-      img.replaceWith(note);
+      current.replaceWith(note); shownImages.set(note, source ?? '');
     };
     img.onerror=unavailable;
-    if(data) { img.src=data; try { await img.decode(); } catch { unavailable(); } } else unavailable();
+    if(data) {
+      img.src=data;
+      try { await img.decode(); } catch { unavailable(); continue; }
+      if(generation !== renderGeneration) return;
+      // Swap only now, when the new picture can be drawn at once and at its final size.
+      if(kept?.isConnected) kept.replaceWith(img);
+      if(img.isConnected) shownImages.set(img, source);
+    } else unavailable();
   }
   await Promise.all(renderedDiagrams);
   await Promise.all([...preview.querySelectorAll('.mermaid-diagram img')].map(img=>img.decode().catch(()=>{})));

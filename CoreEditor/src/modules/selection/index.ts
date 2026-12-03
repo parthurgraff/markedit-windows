@@ -152,9 +152,27 @@ export function scrollCaretToVisible(strategy: ScrollStrategy = caretScrollDefau
     return scrollIntoView(pos);
   }
 
-  if (coords.bottom + margin > editor.dom.clientHeight) {
+  // The scroll offset snaps to whole pixels while text can sit on a fraction of one, so a caret
+  // that was just placed can still measure a hair past the margin. Without the allowance, the
+  // next keystroke asked for the same position again, nothing moved, and the fallback in
+  // scrollIntoView then recentred the text.
+  if (coords.bottom + margin > visibleBounds().bottom + 1) {
     return scrollToSelection(strategy, margin);
   }
+}
+
+/**
+ * The part of the window the editor's text can occupy, in the window coordinates that
+ * coordsAtPos and getBoundingClientRect use.
+ *
+ * On macOS the editor fills its window, so this is simply 0 to the editor's height. In the
+ * Windows app a toolbar sits above the editor; comparing window coordinates with the bare
+ * height then made the caret look out of view and re-scrolled the text on every keystroke.
+ */
+function visibleBounds() {
+  const scroller = window.editor.scrollDOM;
+  const top = scroller.getBoundingClientRect().top;
+  return { top, bottom: top + scroller.clientHeight };
 }
 
 /**
@@ -243,5 +261,10 @@ export function isPositionVisible(pos: number) {
 export { selectedLineColumn } from './selectedLineColumn';
 
 function isRectVisible(rect: { top: number; bottom: number } | null) {
-  return rect !== null && rect.top >= 0 && rect.bottom <= window.editor.dom.clientHeight;
+  if (rect === null) {
+    return false;
+  }
+
+  const bounds = visibleBounds();
+  return rect.top >= bounds.top && rect.bottom <= bounds.bottom;
 }

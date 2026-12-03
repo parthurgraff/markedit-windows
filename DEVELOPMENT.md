@@ -55,3 +55,20 @@ Keep the version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/C
 Keep the MIT license and third-party notices with redistributed copies; the installer and the portable folder both include them. Regenerate dependency notices with `node scripts/notices.mjs` after dependency changes.
 
 The `launcher/` folder and `scripts/release.ps1` belong to the original project's npx installer and release flow. This fork does not build, test or publish them.
+
+## Changes to the shared editor code
+
+`CoreEditor/` is the editor from the Mac app, kept as close to the original as possible so later updates can be merged. Two files differ on purpose, and each has tests in `CoreEditor/test/`:
+
+- `src/styling/nodes/link.ts`: link hover is handled by listeners instead of inline `onmouseenter` attributes, which this app's content security policy blocks.
+- `src/modules/selection/index.ts`: the caret-visibility checks measure against the editor pane instead of the window. On the Mac the editor fills its window; here a toolbar sits above it, and the old comparison re-scrolled the text on every keystroke whenever the caret was in the lower part of the pane.
+
+## Keeping the preview still while typing
+
+The preview is rebuilt after each edit. Three things keep it from moving when the text on screen has not changed:
+
+- Pictures and diagrams already displayed are carried into the rebuilt preview and replaced only when their successors are ready (`desktop/carry.mjs`, used in `renderPreview`).
+- `#preview` sets `overflow-anchor: none`, so the browser does not adjust the scroll position on its own while content loads.
+- `renderPreview` restores the scroll position it started with.
+
+If you change how the preview is built, type in a long document that has pictures and diagrams above the visible part and watch that the preview text holds its position.
