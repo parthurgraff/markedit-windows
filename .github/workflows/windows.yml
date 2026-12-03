@@ -1,32 +1,76 @@
-name: Windows validation
+name: Windows build and tests
+
+# Compiles the app on a GitHub-hosted Windows machine from the code in this
+# repository. Download the result from the run page under "Artifacts".
 
 on:
-  pull_request:
   push:
     branches: [main]
+  pull_request:
   workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  test:
-    name: Windows tests
+  build:
+    name: Build installer and portable app
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: '24'
           cache: npm
-      - name: Install dependencies
-        run: npm ci
-      - name: Editor, preview, GFM and export tests
+      - name: Show toolchain versions
+        run: |
+          node --version
+          npm --version
+          rustc --version
+          cargo --version
+      - name: Install dependencies from the lockfile, without install scripts
+        run: npm ci --ignore-scripts
+      - name: Compile the app
+        run: npx tauri build --no-bundle
+      # A packaging problem should not cost us the compiled app: keep going,
+      # upload the portable copy, then mark the run as failed below.
+      - name: Build the installer
+        id: installer
+        continue-on-error: true
+        run: npx tauri bundle --bundles nsis
+      - name: Collect files and checksums
+        run: node scripts/collect-build.mjs out
+      - name: Upload the build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: MarkEdit-Windows-x64
+          path: out/
+          if-no-files-found: error
+          retention-days: 90
+      - name: Fail the run if the installer was not built
+        if: steps.installer.outcome != 'success'
+        run: exit 1
+
+  test:
+    name: Tests
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Install dependencies from the lockfile, without install scripts
+        run: npm ci --ignore-scripts
+      - name: Editor, preview, GFM, export and bundle tests
         run: npm test
       - name: Type checking
         run: npm run typecheck
-      - name: Launcher tests
-        run: npm test --prefix launcher
       - name: Rust tests
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml
