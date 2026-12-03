@@ -1,13 +1,13 @@
 {
   "name": "markedit-rust",
-  "version": "0.4.1",
+  "version": "0.5.0",
   "description": "Markdown editor for Windows with a Rust and Tauri desktop backend",
   "scripts": {
     "build": "node scripts/build.mjs",
     "dev": "tauri dev",
     "package": "tauri build --no-bundle",
     "test": "npm run build && jest --config CoreEditor/jest.config.js --runInBand && npm run test:preview",
-    "test:preview": "node --test scripts/preview.test.mjs scripts/formatting.test.mjs scripts/gfm.test.mjs scripts/export.test.mjs scripts/bundle.test.mjs",
+    "test:preview": "node --test scripts/preview.test.mjs scripts/formatting.test.mjs scripts/gfm.test.mjs scripts/export.test.mjs scripts/math.test.mjs scripts/recovery.test.mjs scripts/bundle.test.mjs",
     "typecheck": "tsc --project CoreEditor/tsconfig.json",
     "test:rust": "cargo test --manifest-path src-tauri/Cargo.toml",
     "test:ui": "node scripts/smoke.cjs",
@@ -35,6 +35,7 @@
     "@lezer/markdown": "^1.0.0",
     "@tauri-apps/api": "~2.12.2",
     "dompurify": "^3.5.1",
+    "katex": "^0.18.10",
     "marked": "^18.4.0",
     "mermaid": "12.4.1"
   },

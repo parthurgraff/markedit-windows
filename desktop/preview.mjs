@@ -1,6 +1,7 @@
 import { Marked } from 'marked';
 import { parser, GFM } from '@lezer/markdown';
 import DOMPurify from 'dompurify';
+import { mathExtension, DIGIT_GUARD } from './math.mjs';
 
 const taskParser = parser.configure(GFM);
 const alerts = {
@@ -8,7 +9,7 @@ const alerts = {
   WARNING: 'Warning', CAUTION: 'Caution',
 };
 
-export function markdownPreview(source) {
+export function markdownPreview(source, { digitGuard = DIGIT_GUARD } = {}) {
   // CodeMirror positions use one character per line break, including CRLF files.
   const text = source.replace(/\r\n?/g, '\n');
   // Only a closed block at the start of the document is frontmatter.
@@ -17,7 +18,19 @@ export function markdownPreview(source) {
   const body = text.slice(bodyOffset);
   const taskAttribute = `data-task-${crypto.randomUUID()}`;
   let taskCount = 0;
+  // Math is carried through sanitizing as empty placeholders and drawn afterwards.
+  // Like tasks, placeholders use an unpredictable attribute so raw HTML cannot forge one.
+  const mathAttribute = `data-math-${crypto.randomUUID()}`;
+  const mathItems = [];
+  const mathPlaceholder = (tex, display, block) => {
+    const index = mathItems.push({ tex, display }) - 1;
+    return block ? `<div ${mathAttribute}="${index}"></div>\n` : `<span ${mathAttribute}="${index}"></span>`;
+  };
   const markdown = new Marked({ gfm: true, breaks: false, renderer: {
+    code({ text, lang }) {
+      if ((lang || '').trim().toLowerCase() !== 'math' || !text.trim()) return false;
+      return mathPlaceholder(text.trim(), true, true);
+    },
     tablecell({tokens, header, align}) {
       const tag = header ? 'th' : 'td';
       return `<${tag}${align ? ` align="${align}"` : ''}>${this.parser.parseInline(tokens)}</${tag}>\n`;
@@ -35,6 +48,7 @@ export function markdownPreview(source) {
       return `<div class="markdown-alert markdown-alert-${token.alertType.toLowerCase()}"><p class="markdown-alert-title"><span class="markdown-alert-icon" aria-hidden="true"></span>${label}</p>${this.parser.parse(token.tokens)}</div>`;
     },
   }});
+  markdown.use(mathExtension(mathPlaceholder, digitGuard));
   const tokens = markdown.lexer(body);
   // GitHub alerts are top-level quotes. Code fences, ordinary/nested quotes stay literal.
   for (const token of tokens) {
@@ -76,6 +90,16 @@ export function markdownPreview(source) {
     }
     fragment.prepend(table);
   }
+  const math = [];
+  for (const element of fragment.querySelectorAll(`[${mathAttribute}]`)) {
+    const item = mathItems[Number(element.getAttribute(mathAttribute))];
+    element.removeAttribute(mathAttribute);
+    if (!item || element.childNodes.length) continue;
+    element.className = item.display ? 'math math-display' : 'math math-inline';
+    // Until it is drawn, and if drawing fails, the formula shows as it was typed.
+    element.textContent = item.display ? `$$${item.tex}$$` : `$${item.tex}$`;
+    math.push({ element, tex: item.tex, display: item.display });
+  }
   // Never enable a checkbox supplied as raw HTML. Only generated Markdown tasks
   // get a source binding, using an unpredictable per-render attribute.
   for (const input of fragment.querySelectorAll('input')) input.disabled = true;
@@ -97,5 +121,5 @@ export function markdownPreview(source) {
     tasks.push({ input, from });
   }
   const imageSources = [...new Set([...fragment.querySelectorAll('img[src]')].map(img => img.getAttribute('src')))];
-  return { fragment, tasks, text, imageSources };
+  return { fragment, tasks, text, imageSources, math };
 }

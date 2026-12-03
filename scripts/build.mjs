@@ -16,7 +16,19 @@ const noRemotePreview = {
   },
 };
 
-await build({ configFile:false, root:path.resolve('desktop'), base:'./', plugins:[noRemotePreview],
+// The math stylesheet lists each font in three formats. The app's browser engine reads
+// WOFF2, so only those files are packaged.
+const mathFontsWoff2Only = {
+  name: 'markedit:math-fonts-woff2-only',
+  enforce: 'pre',
+  transform(code, id) {
+    if (id.includes('?') || !/katex[\\/]dist[\\/]katex\.min\.css$/.test(id)) return null;
+    return code.replace(/,\s*url\([^)]*\.(?:woff|ttf)\)\s*format\("(?:woff|truetype)"\)/g, '');
+  },
+};
+
+await build({ configFile:false, root:path.resolve('desktop'), base:'./', plugins:[noRemotePreview, mathFontsWoff2Only],
   resolve:{alias:{'@codemirror/lang-html':path.resolve('CoreEditor/src/@vendor/lang-html'),'@codemirror/lang-markdown':path.resolve('CoreEditor/src/@vendor/lang-markdown')}},
-  build:{outDir:path.resolve('dist'),emptyOutDir:true,target:'chrome140'},
+  // assetsInlineLimit 0: small fonts must stay files, because the app's policy refuses data: fonts.
+  build:{outDir:path.resolve('dist'),emptyOutDir:true,target:'chrome140',assetsInlineLimit:0},
 });

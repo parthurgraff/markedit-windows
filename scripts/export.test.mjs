@@ -47,3 +47,34 @@ test('PDF preparation uses document heading as metadata title and restores app t
   cleanup();
   assert.equal(p.ownerDocument.title, 'MarkEdit');
 });
+
+// A drawn formula as KaTeX emits it: MathML for screen readers plus the visual spans.
+const formula = tex => `<span class="math math-inline"><span class="katex"><span class="katex-mathml"><math xmlns="http://www.w3.org/1998/Math/MathML"><semantics><mrow><mi>β</mi></mrow><annotation encoding="application/x-tex">${tex}</annotation></semantics></math></span><span class="katex-html" aria-hidden="true"><span class="base"><span class="mord mathnormal" style="margin-right:0.05278em;">β</span></span></span></span></span>`;
+
+test('exports with math embed their styles and fonts, and titles read the formula source', async () => {
+  const { plainText } = await import('../desktop/export.mjs');
+  const p = preview(`<h1>Estimating ${formula('\\beta')}</h1><p>Effect ${formula('\\beta')} of $5 million.</p><span class="math math-inline math-error" title="bad">$\\frac{$</span>`);
+  assert.equal(plainText(p.querySelector('h1')), 'Estimating \\beta');
+  assert.throws(() => exportDocument(p), /Math styles are not ready/);
+  const css = '@font-face{font-family:KaTeX_Main;src:url(data:font/woff2;base64,AAAA) format("woff2")}.katex{font:normal 1.21em KaTeX_Main}';
+  const result = exportDocument(p, { mathCss: css }), d = new JSDOM(result.html).window.document;
+  assert.equal(result.title, 'Estimating \\beta');
+  assert.equal(d.title, 'Estimating \\beta');
+  assert.equal(result.warnings, 1, 'a formula that could not be drawn is counted');
+  assert.match(d.querySelector('meta[http-equiv]').content, /^default-src 'none'; img-src data:; font-src data:; style-src 'unsafe-inline';/);
+  assert.ok(d.querySelector('style').textContent.endsWith(css));
+  assert.equal(d.querySelectorAll('.katex').length, 2);
+  assert.equal(d.querySelector('.katex-html .mord').getAttribute('style'), 'margin-right:0.05278em;', 'formula layout styles are kept');
+  assert.equal(d.querySelector('script'), null);
+  // Documents without math are unchanged: no font permission and no math styles.
+  const plain = exportDocument(preview('<h1>Plain</h1><p>Costs $5.</p>'), { mathCss: css });
+  assert.doesNotMatch(plain.html, /font-src|KaTeX_Main/);
+});
+
+test('math styles embed every font they name and drop legacy formats', async () => {
+  const { embedFonts } = await import('../desktop/math-fonts.mjs');
+  const css = '@font-face{font-family:KaTeX_AMS;src:url(fonts/KaTeX_AMS-Regular.woff2) format("woff2"),url(fonts/KaTeX_AMS-Regular.woff) format("woff"),url(fonts/KaTeX_AMS-Regular.ttf) format("truetype")}.katex{color:inherit}';
+  const out = embedFonts(css, new Map([['KaTeX_AMS-Regular.woff2', 'data:font/woff2;base64,QUJD']]));
+  assert.equal(out, '@font-face{font-family:KaTeX_AMS;src:url(data:font/woff2;base64,QUJD) format("woff2")}.katex{color:inherit}');
+  assert.throws(() => embedFonts(css, new Map()), /KaTeX_AMS-Regular\.woff2 is missing/);
+});

@@ -16,15 +16,24 @@ export const regexp = {
 
 const className = 'cm-md-link';
 
-declare global {
-  interface Window {
-    _startLinkClickable: (_: MouseEvent) => void;
-    _stopLinkClickable: (_: MouseEvent) => void;
+// The Windows app's content security policy blocks inline event-handler attributes,
+// so hovering is tracked with listeners instead. mouseover and mouseout bubble, hence
+// the check that the pointer actually entered or left the link element.
+const linkElement = (target: EventTarget | null) => (target as Element | null)?.closest?.<HTMLElement>(`.${className}`) ?? undefined;
+
+export function handleMouseOver(event: MouseEvent) {
+  const link = linkElement(event.target);
+  if (link !== undefined && link !== linkElement(event.relatedTarget)) {
+    startClickable(link, event.ctrlKey);
   }
 }
 
-window._startLinkClickable = (event: MouseEvent) => startClickable(event.target as HTMLElement, event.ctrlKey);
-window._stopLinkClickable = (event: MouseEvent) => stopClickable(event.target as HTMLElement);
+export function handleMouseOut(event: MouseEvent) {
+  const link = linkElement(event.target);
+  if (link !== undefined && link !== linkElement(event.relatedTarget)) {
+    stopClickable(link);
+  }
+}
 
 // Fragile approach, but we only use it for link clicking, it should be fine.
 // The matcher is created once so it isn't reconstructed on every view update.
@@ -64,7 +73,10 @@ const standardMatcher = new MatchDecorator({
 /**
  * For standard links like `https://github.com` and `[markdown][link]`.
  */
-const standardStyle = createDecoPlugin(() => standardMatcher.createDeco(window.editor));
+const standardStyle = createDecoPlugin(() => standardMatcher.createDeco(window.editor), {
+  mouseover: handleMouseOver,
+  mouseout: handleMouseOut,
+});
 
 /**
  * For `[^footnote]` and `[reference][link]`.
@@ -210,8 +222,6 @@ function createSpec(attributes?: { [key: string]: string }) {
     class: className,
     attributes: {
       title: window.config.localizable?.cmdClickToFollow ?? '',
-      onmouseenter: '_startLinkClickable(event)',
-      onmouseleave: '_stopLinkClickable(event)',
       ...attributes,
     },
   };

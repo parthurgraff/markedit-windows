@@ -80,3 +80,18 @@ button:active:not(:disabled),#more-formatting summary:active { background: var(-
 #preview th[align=right],#preview td[align=right] { text-align: right; }
 
 header nav{align-items:center}header select{font:inherit;color:var(--ink);background:var(--paper);border:1px solid var(--border);border-radius:5px;min-height:40px;padding:5px 8px;max-width:105px}header select:focus-visible{outline:2px solid var(--accent);outline-offset:1px}@media(pointer:coarse){header select{min-height:44px}}
+
+/* Recovery prompt and the autosave switch. */
+.pane-status { display: flex; align-items: center; gap: 14px; }
+#recovery-notice { display: flex; align-items: center; gap: 10px; padding: 10px 20px; flex-shrink: 0; background: #eef5f1; color: #1f4d3b; border-bottom: 1px solid #b9d3c6; font-size: 13px; line-height: 1.5; }
+#recovery-text { flex: 1; overflow-wrap: anywhere; }
+#recovery-notice button { min-height: 32px; padding: 4px 12px; font: inherit; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 5px; cursor: pointer; }
+#recovery-notice #recovery-restore { color: #fff; background: var(--accent); border-color: var(--accent); }
+#recovery-notice button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.dark #recovery-notice { background: #1e2b26; color: #bfe3d2; border-color: #3d5a4d; }
+@media (pointer: coarse) { #recovery-notice button { min-height: 44px; } }
+
+/* Math: KaTeX draws the formula; these rules place it and mark formulas it could not draw. */
+#preview .math-display { display: block; overflow-x: auto; overflow-y: hidden; }
+#preview .katex { overflow-wrap: normal; }
+#preview .math-error { font-family: Consolas, monospace; font-size: .92em; border-bottom: 1px dashed #b86a43; cursor: help; }

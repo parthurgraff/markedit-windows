@@ -19,12 +19,21 @@ export const exportStyles = `
 #export-document .markdown-alert>:last-child{margin-bottom:0}#export-document .image-note,#export-document .diagram-error{display:block;border:1px dashed #8996a3;padding:8px;font-size:12px;color:#394856}
 #export-document .preview-task-item{list-style:none}#export-document input[type=checkbox]{margin:0 .45em 0 -1.35em;accent-color:#34785d}
 #export-document hr{border:0;border-top:1px solid #cbd3db;margin:1.5em 0}
+#export-document .math-display{display:block;margin:1em 0;overflow-wrap:normal;break-inside:avoid}#export-document .katex{overflow-wrap:normal}#export-document .math-error{font:13px/1.6 Consolas,monospace;border-bottom:1px dashed #8996a3}
 @media print{html,body{margin:0!important;padding:0!important;height:auto!important;overflow:visible!important;display:block!important;background:white!important;color:#26313d!important}
 body>#export-output{display:block!important}body:has(>#export-output)>:not(#export-output){display:none!important}
 #export-document{max-width:none!important;margin:0!important;padding:0!important;print-color-adjust:exact;-webkit-print-color-adjust:exact}}
 `;
 
-export function exportDocument(preview) {
+// A drawn formula holds its symbols twice (once for screen readers), so read its source instead.
+export function plainText(element) {
+  if (!element) return '';
+  const copy = element.cloneNode(true);
+  for (const formula of copy.querySelectorAll('.katex')) formula.replaceWith(formula.querySelector('annotation')?.textContent ?? '');
+  return copy.textContent.replace(/\s+/g, ' ').trim();
+}
+
+export function exportDocument(preview, { mathCss = '' } = {}) {
   if (preview.querySelector('.mermaid-diagram[data-state="loading"]')) throw new Error('Wait for diagrams to finish rendering before exporting.');
   const article = preview.cloneNode(true);
   article.id = 'export-document';
@@ -57,17 +66,19 @@ export function exportDocument(preview) {
       throw new Error('An image is not ready for offline export. Wait for the preview and try again.');
     }
   }
-  const title = article.querySelector('h1')?.textContent.trim() || 'Untitled';
+  const hasMath = article.querySelector('.katex') !== null;
+  if (hasMath && !mathCss) throw new Error('Math styles are not ready for export. Please try again.');
+  const title = plainText(article.querySelector('h1')) || 'Untitled';
   const titleElement = preview.ownerDocument.createElement('div'); titleElement.textContent = title;
-  const html = `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>${titleElement.innerHTML}</title><style>body{margin:0;background:#fff}#export-document{max-width:760px;margin:40px auto;padding:0 24px}${exportStyles}</style></head><body>${article.outerHTML}</body></html>`;
+  const html = `<!doctype html>\n<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; ${hasMath ? 'font-src data:; ' : ''}style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'"><title>${titleElement.innerHTML}</title><style>body{margin:0;background:#fff}#export-document{max-width:760px;margin:40px auto;padding:0 24px}${exportStyles}${hasMath ? mathCss : ''}</style></head><body>${article.outerHTML}</body></html>`;
   if (new TextEncoder().encode(html).length > 64 * 1024 * 1024) throw new Error('The exported document exceeds 64 MB. Reduce its image sizes and try again.');
-  return {html, title, article, warnings: article.querySelectorAll('.image-note,.diagram-error').length};
+  return {html, title, article, warnings: article.querySelectorAll('.image-note,.diagram-error,.math-error').length};
 }
 
 export function mountPrintDocument(document, article) {
   document.getElementById('export-output')?.remove();
   const previousTitle = document.title;
-  document.title = article.querySelector('h1')?.textContent.trim() || previousTitle;
+  document.title = plainText(article.querySelector('h1')) || previousTitle;
   const output = document.createElement('div'); output.id = 'export-output'; output.style.display = 'none';
   const style = document.createElement('style'); style.textContent = exportStyles;
   output.append(style, article); document.body.append(output);

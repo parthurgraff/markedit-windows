@@ -1,7 +1,9 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 
-let handler, busy = false;
+// hasFile: the open document already has a file on disk, so saving needs no dialog.
+// autosavePaused: an automatic save was declined or failed; wait for a manual save.
+let handler, busy = false, hasFile = false, autosavePaused = false;
 function report(error) {
   const notice=document.getElementById('action-notice');
   document.getElementById('action-error').textContent = `Could not complete action: ${String(error)} Check the file or choose another location, then try again.`;
@@ -12,12 +14,18 @@ async function action(action) {
   if (busy) return;
   busy = true;
   window.windowsEditor.setBusy(true, ['save','saveAs'].includes(action)?'Saving…':action==='open'?'Opening…':'Working…');
+  // Closing destroys the window before any more of this code runs, so the recovery
+  // copy is dropped first and put back if the user cancels.
+  const closing = action === 'close';
   try {
-    const result = await invoke('perform', { action, ...window.windowsEditor.snapshot() });
-    if (result.kind === 'load') await window.windowsEditor.load(result.text, result.mermaid);
-    if (result.kind === 'saved') { window.windowsEditor.setMermaid(result.mermaid); handler('saved', result.text); }
+    const snapshot = window.windowsEditor.snapshot();
+    if (closing) await window.windowsEditor.beforeClose();
+    const result = await invoke('perform', { action, ...snapshot });
+    if (result.kind === 'load') { hasFile = action !== 'new'; autosavePaused = false; await window.windowsEditor.load(result.text, result.mermaid); }
+    if (result.kind === 'saved') { hasFile = true; autosavePaused = false; window.windowsEditor.setMermaid(result.mermaid); handler('saved', result.text); }
     if(result.kind!=='none')document.getElementById('action-notice').hidden=true;
-  } catch (error) { report(error); }
+    if (closing && result.kind !== 'close') window.windowsEditor.closeCancelled();
+  } catch (error) { if (closing) window.windowsEditor.closeCancelled(); report(error); }
   finally { busy = false; window.windowsEditor.setBusy(false); }
 }
 const listening = listen('desktop-command', ({ payload }) => {
@@ -31,6 +39,35 @@ window.desktop = {
   async ready() { await listening; await action('startup'); },
   changed(dirty) { invoke('changed', { dirty }).catch(report); },
   image(source) { return invoke('image', { source }); },
+  canAutosave() { return hasFile && !autosavePaused && !busy; },
+  // Saves a document that already has a file, without locking the editor while it runs.
+  // Text typed during the save simply stays unsaved until the next pass.
+  async autosave() {
+    if (busy || !hasFile || autosavePaused) return;
+    busy = true;
+    try {
+      const snapshot = window.windowsEditor.snapshot();
+      if (!snapshot.dirty) return;
+      const result = await invoke('perform', { action: 'save', ...snapshot });
+      if (result.kind === 'saved') { window.windowsEditor.setMermaid(result.mermaid); handler('saved', result.text); }
+      else { autosavePaused = true; document.getElementById('message').textContent = 'Autosave paused. Save with Ctrl+S to continue.'; }
+    } catch (error) { autosavePaused = true; report(error); }
+    finally { busy = false; }
+  },
+  // Opens a recovered copy as a new, unsaved document. Returns false if the user kept the current one.
+  async restore(text) {
+    if (busy) return false;
+    busy = true; window.windowsEditor.setBusy(true, 'Restoring…');
+    try {
+      const result = await invoke('perform', { action: 'new', ...window.windowsEditor.snapshot() });
+      if (result.kind !== 'load') return false;
+      hasFile = false; autosavePaused = false;
+      await window.windowsEditor.restore(text);
+      document.getElementById('action-notice').hidden = true;
+      return true;
+    } catch (error) { report(error); return false; }
+    finally { busy = false; window.windowsEditor.setBusy(false); }
+  },
   async exportDocument(format) {
     if(busy)return;
     busy=true;window.windowsEditor.setBusy(true,`Exporting ${format.toUpperCase()}…`);
@@ -52,7 +89,7 @@ window.desktop = {
       catch { throw new Error('This image cannot be decoded. Choose a valid PNG, JPEG, GIF, WebP or BMP image.'); }
       const snapshot=window.windowsEditor.snapshot();
       const result=await invoke('attach_image',{name:file.name,bytes:Array.from(new Uint8Array(await file.arrayBuffer())),...snapshot});
-      if(result.saved)handler('saved',snapshot.text);
+      if(result.saved){hasFile=true;autosavePaused=false;handler('saved',snapshot.text);}
       if(result.source)document.getElementById('action-notice').hidden=true;
       return result.source;
     } catch(error) { report(error); return null; }

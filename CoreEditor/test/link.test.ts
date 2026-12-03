@@ -1,5 +1,5 @@
 import { describe, expect, test, jest, beforeEach, afterEach } from '@jest/globals';
-import { startClickable, stopClickable, regexp, linkStyles } from '../src/styling/nodes/link';
+import { startClickable, stopClickable, handleMouseOver, handleMouseOut, regexp, linkStyles } from '../src/styling/nodes/link';
 import * as editor from './utils/editor';
 
 // Mock the events module before importing link.ts so the timer callback's
@@ -119,6 +119,40 @@ describe('startClickable / stopClickable', () => {
     jest.advanceTimersByTime(ACTIVATION_DELAY_MS);
 
     expect(el.style.cursor).toBe('');
+  });
+
+  // The Windows app forbids inline handler attributes, so hovering is driven by listeners.
+  test('hover listeners activate on entering a link and ignore moves inside it', () => {
+    const el = makeLinkElement();
+    const inner = el.firstElementChild as HTMLElement;
+    mockMetaKeyDown = true;
+
+    handleMouseOver(new MouseEvent('mouseover', { ctrlKey: true, relatedTarget: document.body }) as MouseEvent & { target: EventTarget });
+    expect(el.style.cursor).toBe('');
+
+    const enter = new MouseEvent('mouseover', { ctrlKey: true, bubbles: true, relatedTarget: document.body });
+    inner.addEventListener('mouseover', handleMouseOver);
+    inner.dispatchEvent(enter);
+    jest.advanceTimersByTime(ACTIVATION_DELAY_MS);
+    expect(el.style.cursor).toBe('pointer');
+
+    // Moving from the link's child to the link itself is not leaving it.
+    const within = new MouseEvent('mouseout', { bubbles: true, relatedTarget: el });
+    inner.addEventListener('mouseout', handleMouseOut);
+    inner.dispatchEvent(within);
+    expect(el.style.cursor).toBe('pointer');
+
+    inner.dispatchEvent(new MouseEvent('mouseout', { bubbles: true, relatedTarget: document.body }));
+    expect(el.style.cursor).toBe('');
+  });
+
+  test('link decorations carry no inline event-handler attributes', () => {
+    editor.setUp('See https://example.com and [docs](https://example.org).', linkStyles);
+    const links = [...window.editor.dom.querySelectorAll<HTMLElement>('.cm-md-link')];
+    expect(links.length).toBeGreaterThan(0);
+    for (const link of links) {
+      expect(link.getAttributeNames().filter(name => name.startsWith('on'))).toEqual([]);
+    }
   });
 });
 

@@ -16,6 +16,8 @@ import { markdownPreview } from './preview.mjs';
 import { renderDiagram } from './diagrams.js';
 import { plainTextChanges, formattingState } from './formatting.mjs';
 import { exportDocument, mountPrintDocument } from './export.mjs';
+import { loadMath, renderMath } from './math-render.mjs';
+import { createRecovery, indexedDbStore, webLocks } from './recovery.mjs';
 
 const $ = id => document.getElementById(id);
 let savedText = '', isBusy = false, loading = false, timer, renderGeneration = 0, scrollPending = false;
@@ -23,6 +25,9 @@ let mermaidFile = false;
 let prefs = {};
 try { prefs = JSON.parse(localStorage.getItem('preferences') || '{}'); } catch {}
 const persist = () => localStorage.setItem('preferences', JSON.stringify(prefs));
+// Unsaved work is mirrored to a local recovery copy; see recovery.mjs.
+const recovery = createRecovery({ store: globalThis.indexedDB ? indexedDbStore() : null, locks: webLocks(), sessionId: crypto.randomUUID() });
+let autosaveTimer;
 window.config = { host:'mainApp', theme:prefs.dark ? 'github-dark':'github-light', text:'', fontFace:{family:'Consolas, monospace'}, fontSize:15, showLineNumbers:true, showActiveLineIndicator:true, invisiblesBehavior:'never', readOnlyMode:false, typewriterMode:false, focusMode:false, lineWrapping:true, lineHeight:1.65, suggestWhileTyping:false, smartQuotesEnabled:false, autoCharacterPairs:true, indentBehavior:'paragraph', standardDirectories:{}, localizable:{previewButtonTitle:'Preview',closeButtonTitle:'Close',cmdClickToFollow:'Ctrl-click to follow',cmdClickToToggleTodo:'Ctrl-click to toggle todo'} };
 window.MarkEdit = { editorConfig:window.config,userSettings:{} };
 const noOp = new Proxy({}, {get:() => async () => undefined});
@@ -60,6 +65,10 @@ function update(contentEdited = true) {
 function refresh() {
   const text = getEditorText(), dirty = text !== savedText;
   window.desktop.changed(dirty);
+  if(recovery.available) recovery.track(text, dirty);
+  // Optional autosave: two seconds after typing stops, for documents that already have a file.
+  clearTimeout(autosaveTimer);
+  if(prefs.autosave && dirty) autosaveTimer = setTimeout(() => { if(window.desktop.canAutosave()) void window.desktop.autosave(); }, 2000);
   if(!isBusy)$('save-state').textContent = dirty ? 'Unsaved changes' : 'All changes saved';
   $('counts').textContent = `${(text.match(/\S+/gu)||[]).length.toLocaleString()} words · ${window.editor.state.doc.lines.toLocaleString()} lines`;
   $('line-ending').textContent = window.editor.state.lineBreak === '\r\n' ? 'CRLF':'LF';
@@ -69,7 +78,7 @@ async function renderPreview(text, diagramDark = !!prefs.dark) {
   const generation = ++renderGeneration, preview = $('preview'), oldScroll = preview.scrollTop;
   if(text.length > 1000000) { preview.textContent='Live preview is paused for documents over 1 million characters. You can still edit and save the complete file.'; return; }
   if(!text.trim()) { preview.innerHTML = '<div class="empty"><strong>A little room to write.</strong><p>Your Markdown will appear here as you type.</p></div>'; return generation; }
-  const { fragment, tasks, text: previewText } = markdownPreview(mermaidFile ? '' : text);
+  const { fragment, tasks, math, text: previewText } = markdownPreview(mermaidFile ? '' : text);
   for (const {input, from} of tasks) {
     input.disabled = isBusy;
     input.addEventListener('change', () => {
@@ -93,6 +102,12 @@ async function renderPreview(text, diagramDark = !!prefs.dark) {
   const slugs=new Map();
   for(const heading of fragment.querySelectorAll('h1,h2,h3,h4,h5,h6')) { const base=heading.textContent.toLowerCase().trim().replace(/[^\p{L}\p{N}\s_-]/gu,'').replace(/\s/g,'-'); const count=slugs.get(base)||0;slugs.set(base,count+1);const slug=base+(count?`-${count}`:'');heading.dataset.anchor=slug;heading.id=`preview-heading-${slug}`; }
   preview.replaceChildren(fragment); preview.scrollTop = oldScroll;
+  if(math.length) {
+    // Formulas show as typed until the math library has loaded, and stay that way if it cannot.
+    const katex = await loadMath().catch(error => { console.error(error); return null; });
+    if(generation !== renderGeneration) return;
+    if(katex) { for(const item of math) renderMath(katex, item); preview.scrollTop = oldScroll; }
+  }
   const renderedDiagrams = diagrams.map(({source, figure}) => renderDiagram(source, figure, diagramDark, () => generation === renderGeneration && figure.isConnected));
   for(const {img,source} of images) {
     const data = source ? await window.desktop.image(source).catch(()=>null) : null;
@@ -117,7 +132,10 @@ async function prepareExport() {
   try {
     const generation=await renderPreview(text,false);
     if(generation!==renderGeneration)throw new Error('The preview changed while preparing export. Please try again.');
-    const result=exportDocument($('preview'));
+    // A standalone HTML file needs the math styles and fonts embedded in it.
+    const mathCss=$('preview').querySelector('.katex')?(await import('./math-export.mjs')).standaloneMathCss():'';
+    if(generation!==renderGeneration)throw new Error('The preview changed while preparing export. Please try again.');
+    const result=exportDocument($('preview'),{mathCss});
     const unmount=mountPrintDocument(document,result.article);
     return {...result,cleanup:()=>{unmount();void renderPreview(getEditorText());}};
   } catch(error) { void renderPreview(getEditorText()); throw error; }
@@ -180,9 +198,15 @@ function syncScroll() {
 window.windowsEditor={ snapshot:()=>{
   const text=getEditorText();
   const parsed=mermaidFile?null:markdownPreview(text);
+  // For a suggested filename, a formula in the title reads as its source without dollar signs.
+  for(const item of parsed?.math||[]) item.element.textContent=item.tex;
   const heading=parsed?.fragment.querySelector('h1')?.textContent.trim()||null;
   return {text,dirty:text!==savedText,heading,imageSources:parsed?.imageSources||[]};
-},setBusy,load,prepareExport,setMermaid:value=>{mermaidFile=value;} };
+},setBusy,load,prepareExport,setMermaid:value=>{mermaidFile=value;},
+  // A recovered copy opens as a new document that still needs saving.
+  restore:async text=>{ await load(text); savedText=''; refresh(); if(recovery.available) await recovery.keepNow(text); },
+  beforeClose:()=>recovery.available?recovery.suspend():undefined,
+  closeCancelled:()=>{ if(recovery.available) recovery.resume(); } };
 window.desktop.onCommand(command);
 document.querySelectorAll('[data-action]').forEach(b=>b.onclick=()=>window.desktop.action(b.dataset.action));
 document.querySelectorAll('[data-command]').forEach(b=>{b.onmousedown=e=>e.preventDefault();b.onclick=()=>{command(b.dataset.command,b.dataset.value);$('more-formatting').open=false;}});
@@ -272,5 +296,40 @@ divider.onpointerdown=e=>{divider.setPointerCapture(e.pointerId)};
 divider.onpointermove=e=>{if(divider.hasPointerCapture(e.pointerId)){const r=$('workspace').getBoundingClientRect();setSplit((e.clientX-r.left)/r.width*100)}};
 divider.onpointerup=e=>{divider.releasePointerCapture(e.pointerId);persist()};
 divider.onkeydown=e=>{if(['ArrowLeft','ArrowRight'].includes(e.key)){e.preventDefault();setSplit(Number(divider.getAttribute('aria-valuenow'))+(e.key==='ArrowLeft'?-2:2));persist()}};
-async function boot() { await load(''); setting({key:'dark',value:!!prefs.dark}); layout(prefs.layout||'split'); setSplit(prefs.split||50); await window.desktop.ready(); }
+$('autosave').checked=!!prefs.autosave;
+$('autosave').onchange=()=>{ prefs.autosave=$('autosave').checked; persist(); refresh(); };
+// After an unexpected exit, offer the copies that were left behind, newest first.
+async function offerRecovery() {
+  if(!recovery.available) return;
+  recovery.start();
+  let drafts=[], confirmTimer;
+  try { drafts=await recovery.orphans(); } catch(error) { console.error(error); return; }
+  const notice=$('recovery-notice'), discard=$('recovery-discard');
+  const show=()=>{
+    clearTimeout(confirmTimer); discard.textContent='Discard';
+    const draft=drafts[0];
+    if(!draft) { notice.hidden=true; return; }
+    const when=new Date(draft.updatedAt).toLocaleString([], {dateStyle:'medium',timeStyle:'short'});
+    $('recovery-text').textContent=`Unsaved work was recovered${draft.label?`: “${draft.label}”`:''} (${draft.words.toLocaleString()} words, last edited ${when}).${drafts.length>1?` ${drafts.length-1} more after this one.`:''}`;
+    notice.hidden=false;
+  };
+  $('recovery-restore').onclick=async()=>{
+    const draft=drafts[0];
+    if(!draft) return;
+    // Another window may have restored or discarded this copy in the meantime.
+    const current=(await recovery.orphans()).find(item=>item.id===draft.id);
+    if(!current) { drafts.shift(); show(); return; }
+    if(!await window.desktop.restore(current.text)) return;
+    await recovery.discard(draft.id); drafts.shift(); show();
+  };
+  discard.onclick=async()=>{
+    if(discard.textContent==='Discard') { discard.textContent='Click again to delete it'; confirmTimer=setTimeout(()=>{discard.textContent='Discard';},4000); return; }
+    const draft=drafts.shift();
+    if(draft) await recovery.discard(draft.id);
+    show();
+  };
+  $('recovery-later').onclick=()=>{ notice.hidden=true; };
+  show();
+}
+async function boot() { await load(''); setting({key:'dark',value:!!prefs.dark}); layout(prefs.layout||'split'); setSplit(prefs.split||50); await window.desktop.ready(); await offerRecovery(); }
 boot().catch(error=>{ $('message').textContent='Could not start editor'; console.error(error); });

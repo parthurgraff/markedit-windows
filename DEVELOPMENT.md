@@ -22,6 +22,8 @@ The executable is `src-tauri/target/release/MarkEdit.exe`. Run `npm run dev` dur
 
 The build swaps the shared editor's CDN-loading popover preview for an inert stub (`scripts/build.mjs`, `desktop/no-remote-preview.js`). `scripts/bundle.test.mjs` fails the tests if remote-loading code reaches the bundle.
 
+Math is drawn with KaTeX, bundled locally with its WOFF2 fonts. `desktop/math.mjs` holds the syntax rules, which follow Pandoc, plus an optional `DIGIT_GUARD` setting (off) for dollar signs followed by a digit; `scripts/math.test.mjs` checks the rules against behaviour recorded from Pandoc. Crash recovery lives in `desktop/recovery.mjs` and stores unsaved text in IndexedDB inside the app's WebView2 profile.
+
 ## Test
 
 ```powershell

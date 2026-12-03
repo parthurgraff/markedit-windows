@@ -22,12 +22,13 @@ Inspired by **[MarkEdit](https://github.com/MarkEdit-app/MarkEdit)** for macOS. 
 ## Features
 
 - Write, Split, and Read layouts, with light and dark themes.
-- Live preview for Markdown, tables, task lists, callouts, and Mermaid diagrams.
+- Live preview for Markdown, tables, task lists, callouts, Mermaid diagrams, and math.
 - Standalone HTML and PDF export, with embedded local images and diagrams.
 - Image insertion by file selection, clipboard paste, or drag and drop.
 - Keyboard shortcuts, find and replace, and undo/redo.
 - H1-based filename suggestions and a compact YAML frontmatter table.
-- Local files, explicit saves, and no account required.
+- Crash recovery for unsaved work, with optional autosave.
+- Local files, explicit saves by default, and no account required.
 
 ## Installation
 
@@ -42,7 +43,7 @@ To update, run a newer setup file over the installed copy, or replace the portab
 
 ## Using MarkEdit
 
-Open a Markdown file with **Ctrl+O**, save with **Ctrl+S**, or start a new document with **Ctrl+N**. Use **Ctrl+B** for bold, **Ctrl+I** for italic, **Ctrl+1–6** for headings, and **Ctrl+F** for find and replace.
+Open a Markdown file with **Ctrl+O**, save with **Ctrl+S**, or start a new document with **Ctrl+N**. Use **Ctrl+B** for bold, **Ctrl+I** for italic, **Ctrl+1–6** for headings, and **Ctrl+F** for find and replace. Hold **Ctrl** and click a link in the editor to open it.
 
 Images are copied to an `assets` folder beside the document. Saving a new document or choosing Save As suggests a filename from its first H1.
 
@@ -52,7 +53,30 @@ Choose **Export → HTML… or PDF…** in the toolbar or **File → Export** to
 
 The preview supports GFM tables and alignment, task lists, strikethrough, autolinks and fenced code, plus GitHub-style alerts. Active HTML is sanitized; remote images are not fetched. It does not reproduce every GitHub rendering behavior.
 
-The app uses explicit saves. Autosave, crash recovery, tabs and math rendering are not included. Files and images can be up to 20 MB; live preview and export support up to one million characters. Exported documents can be up to 64 MB.
+### Saving and recovery
+
+Your file changes only when you save. While a document has unsaved changes, MarkEdit keeps a recovery copy on this PC, inside the app's own profile folder. The copy is removed when you save, when you choose not to save, and when you close the document. If the app or the PC stops unexpectedly, the next start offers to restore the copy as a new, unsaved document; nothing is written over your file.
+
+Tick **Autosave** above the editor to save automatically two seconds after you stop typing. It applies once the document has a file, it starts switched off, and it pauses if a save is declined or fails.
+
+### Math
+
+Formulas are drawn in the preview and in HTML and PDF exports. Everything needed ships inside the app.
+
+| You type | Result |
+|---|---|
+| `$\beta = 0.12$` or `$0.12\sigma$` | Inline formula |
+| `` $`x`$ `` | Inline formula, always |
+| `$$ ... $$` on its own lines, or a `math` code fence | Display formula |
+| `$5 million to $7 million` | Money, left alone |
+| `a $500 award raises $y$` | Money, then a formula |
+| `\$` | A literal dollar sign, always |
+
+Inline formulas follow Pandoc's rule: the opening `$` is followed by a non-space character, and the next `$` must close the formula with a non-space character before it and no digit after it. Ordinary dollar amounts never meet that test. An unusual construction such as `$500 (US$)` does, and would be drawn as a formula; write `\$500` to keep it as money, and check the preview before exporting. A formula that cannot be drawn stays as typed, with a dashed underline.
+
+### Limits
+
+Tabs are not included. Files and images can be up to 20 MB; live preview and export support up to one million characters. Exported documents can be up to 64 MB.
 
 ## Contributing
 
