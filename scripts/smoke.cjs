@@ -13,7 +13,7 @@ async function run() {
   const sample = '# A little room to write\r\n\r\nA simple place for **clear thoughts** and good ideas.\r\n\r\n## Today’s notes\r\n\r\n- [x] Make space for the important things\r\n- [ ] Turn a thought into a first draft\r\n\r\n> Write on the left. See your words take shape on the right.\r\n\r\n| Feature | Status |\r\n| --- | --- |\r\n| Live preview | Ready |\r\n| Local Markdown files | Always yours |\r\n';
   await fs.writeFile(filename, '\uFEFF' + (standalone ? 'flowchart LR\n  A[Open] --> B[Read]' : sample));
   const port = Number(process.env.MARKEDIT_DEBUG_PORT || 9337);
-  const executable = path.resolve(process.env.MARKEDIT_EXE || 'src-tauri/target/release/markedit-rust.exe');
+  const executable = path.resolve(process.env.MARKEDIT_EXE || 'src-tauri/target/release/MarkEdit.exe');
   const child = spawn(executable, [filename], { windowsHide: true, env: { ...process.env,
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
     WEBVIEW2_USER_DATA_FOLDER: path.join(work, 'profile'),

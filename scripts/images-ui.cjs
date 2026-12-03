@@ -14,7 +14,7 @@ async function run(){
   await fs.writeFile(filename,'\uFEFF'+saved);
   const draft='# Portable draft\r\n\r\n![Inline](assets/nested/a%20b.png)\r\n\r\n![Reference][photo]\r\n\r\n[photo]: assets/nested/a%20b.png\r\n\r\n<img src="assets/nested/a%20b.png" alt="HTML">\r\n\r\n```md\r\n![Not an attachment](assets/unused.png)\r\n```\r\n';
   const port=Number(process.env.MARKEDIT_DEBUG_PORT||9362);
-  const child=spawn(path.resolve(process.env.MARKEDIT_EXE||'src-tauri/target/release/markedit-rust.exe'),[filename],{windowsHide:true,env:{...process.env,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:`--remote-debugging-port=${port}`,WEBVIEW2_USER_DATA_FOLDER:path.join(work,'profile')}});
+  const child=spawn(path.resolve(process.env.MARKEDIT_EXE||'src-tauri/target/release/MarkEdit.exe'),[filename],{windowsHide:true,env:{...process.env,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:`--remote-debugging-port=${port}`,WEBVIEW2_USER_DATA_FOLDER:path.join(work,'profile')}});
   let browser;
   try{
     for(let i=0;i<60;i++){try{browser=await chromium.connectOverCDP(`http://127.0.0.1:${port}`);break;}catch{await new Promise(r=>setTimeout(r,400));}}

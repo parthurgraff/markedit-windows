@@ -11,7 +11,7 @@ const contrast=(fg,bg)=>{const a=luminance(fg),b=luminance(bg);return (Math.max(
  const sample='---\ntitle: Review\n---\n# Clear thoughts\n\nA writing interface should keep everyday editing predictable. Read mode should keep paragraphs within a comfortable reading column instead of stretching across the entire desktop window.\n\n'+['NOTE','TIP','IMPORTANT','WARNING','CAUTION'].map(t=>`> [!${t}]\n> Readable content in both themes.`).join('\n\n')+'\n\n![Broken image](broken.png)';
  await fs.writeFile(file,sample);
  const port=Number(process.env.MARKEDIT_DEBUG_PORT||9353);
- const child=spawn(path.resolve(process.env.MARKEDIT_EXE||'src-tauri/target/release/markedit-rust.exe'),[file],{windowsHide:true,env:{...process.env,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:`--remote-debugging-port=${port}`,WEBVIEW2_USER_DATA_FOLDER:path.join(work,'profile')}});
+ const child=spawn(path.resolve(process.env.MARKEDIT_EXE||'src-tauri/target/release/MarkEdit.exe'),[file],{windowsHide:true,env:{...process.env,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:`--remote-debugging-port=${port}`,WEBVIEW2_USER_DATA_FOLDER:path.join(work,'profile')}});
  let browser;const results={contrast:{},checks:[],errors:[],screenshots:[]};
  try {
   for(let i=0;i<50;i++){try{browser=await chromium.connectOverCDP(`http://127.0.0.1:${port}`);break}catch{await new Promise(r=>setTimeout(r,400))}}

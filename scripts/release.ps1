@@ -7,7 +7,7 @@ $staging = Join-Path ([System.IO.Path]::GetFullPath($WorkDirectory)) ("release-"
 $portable = Join-Path $staging "MarkEdit-$version-Windows-x64"
 $source = Join-Path $staging 'MarkEdit-Rust'
 New-Item -ItemType Directory -Force $portable,$source,$output | Out-Null
-Copy-Item (Join-Path $project 'src-tauri/target/release/markedit-rust.exe') (Join-Path $portable 'MarkEdit.exe')
+Copy-Item (Join-Path $project 'src-tauri/target/release/MarkEdit.exe') (Join-Path $portable 'MarkEdit.exe')
 foreach ($name in @('README.md','DEVELOPMENT.md','LICENSE','THIRD-PARTY-NOTICES.txt','Example.md')) {
     Copy-Item (Join-Path $project $name) (Join-Path $portable $name)
 }

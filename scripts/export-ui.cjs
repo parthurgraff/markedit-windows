@@ -13,7 +13,7 @@ async function run(){
   await fs.writeFile(path.join(work,'image.png'),Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+a0XcAAAAASUVORK5CYII=','base64'));
   const draft='---\ntitle: Export check\ntags: [Windows, GFM]\n---\n# Export Review\n\nUnsaved **draft** with ~~removed~~ text and writer@example.com.\n\n[Jump to details](#details)\n\n| Left | Center | Right |\n| :--- | :---: | ---: |\n| one | two | 42 |\n\n- [x] Completed task\n- [ ] Pending task\n\n![Local image](image.png)\n\n```mermaid\nflowchart LR\n A[Draft] --> B[Export]\n```\n\n> [!WARNING]\n> Keep the source draft.\n\n## Details\n\n```html\n<script>literal code</script>\n```\n\n'+Array.from({length:65},(_,i)=>`Paragraph ${i+1}: Markdown exports preserve readable text, links and page margins.\n\n`).join('')+'END OF EXPORT\n';
   const port=Number(process.env.MARKEDIT_DEBUG_PORT||9348);
-  const child=spawn(path.resolve(process.env.MARKEDIT_EXE||'src-tauri/target/release/markedit-rust.exe'),[source],{windowsHide:true,env:{...process.env,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:`--remote-debugging-port=${port}`,WEBVIEW2_USER_DATA_FOLDER:path.join(work,'profile')},stdio:'pipe'});
+  const child=spawn(path.resolve(process.env.MARKEDIT_EXE||'src-tauri/target/release/MarkEdit.exe'),[source],{windowsHide:true,env:{...process.env,WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS:`--remote-debugging-port=${port}`,WEBVIEW2_USER_DATA_FOLDER:path.join(work,'profile')},stdio:'pipe'});
   let browser,offline;
   try{
     for(let i=0;i<60;i++){try{browser=await chromium.connectOverCDP(`http://127.0.0.1:${port}`);break;}catch{await new Promise(r=>setTimeout(r,500));}}
