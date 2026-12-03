@@ -11,14 +11,16 @@ MarkEdit for Windows uses Rust and Tauri 2 for the desktop shell and a JavaScrip
 
 ## Build
 
+GitHub Actions builds the app on every push to `main` (`.github/workflows/windows.yml`), so a local toolchain is optional. To build on your own PC, clone this repository, then:
+
 ```powershell
-git clone https://github.com/gregomuraca/markedit-windows.git
-cd markedit-windows
-npm ci
+npm ci --ignore-scripts
 npm run package
 ```
 
-The executable is `src-tauri/target/release/markedit-rust.exe`. Run `npm run dev` during development.
+The executable is `src-tauri/target/release/MarkEdit.exe`. Run `npm run dev` during development.
+
+The build swaps the shared editor's CDN-loading popover preview for an inert stub (`scripts/build.mjs`, `desktop/no-remote-preview.js`). `scripts/bundle.test.mjs` fails the tests if remote-loading code reaches the bundle.
 
 ## Test
 
@@ -39,9 +41,15 @@ Desktop tests require a built executable. They launch a separate app instance wi
 ## Package a release
 
 ```powershell
-powershell -File scripts/release.ps1 -OutputDirectory ..\downloads
+npx tauri build --no-bundle
+npx tauri bundle --bundles nsis
+node scripts/collect-build.mjs out
 ```
 
-Keep the MIT license and third-party notices with redistributed copies. Regenerate dependency notices with `node scripts/notices.mjs` after dependency changes.
+The first command compiles the app. The second builds a per-user installer that registers **Open with** for `.md` and `.markdown` files. The third gathers the installer, a portable folder and `SHA256SUMS.txt` into `out/`. The workflow runs the same three commands and uploads `out/` as the **MarkEdit-Windows-x64** artifact.
 
-The optional installer launcher lives in `launcher/`. Run `npm test` and `npm pack` inside that folder. It has no runtime dependencies and installs the versioned Windows app from GitHub Releases.
+Keep the version in `package.json`, `src-tauri/tauri.conf.json` and `src-tauri/Cargo.toml` in step. `@tauri-apps/api`, `@tauri-apps/cli` and the `tauri` crate must share the same minor version.
+
+Keep the MIT license and third-party notices with redistributed copies; the installer and the portable folder both include them. Regenerate dependency notices with `node scripts/notices.mjs` after dependency changes.
+
+The `launcher/` folder and `scripts/release.ps1` belong to the original project's npx installer and release flow. This fork does not build, test or publish them.

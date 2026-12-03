@@ -31,24 +31,14 @@ Inspired by **[MarkEdit](https://github.com/MarkEdit-app/MarkEdit)** for macOS. 
 
 ## Installation
 
-Download the **Windows x64 ZIP** from the **[latest release](https://github.com/gregomuraca/markedit-windows/releases/latest)**, extract it, and open **`MarkEdit.exe`**.
+This is a personal fork of [gregomuraca/markedit-windows](https://github.com/gregomuraca/markedit-windows). It publishes no releases and downloads nothing from the original project. Every build is compiled by GitHub Actions from the code in this repository:
 
-Requires **Windows 10 or 11, x64**, and the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/). No Node.js or Rust installation is needed for the portable app. The executable is currently unsigned; use the downloads from this repository. Release checksums are included in `SHA256SUMS.txt`.
+1. Open the **Actions** tab, pick the latest successful **Windows build and tests** run, and download **MarkEdit-Windows-x64** under **Artifacts**.
+2. Unzip it. Run **`MarkEdit-<version>-Windows-x64-setup.exe`** to install for the current user (Start menu entry, uninstaller, and **Open with** for `.md` files), or open **`MarkEdit.exe`** in the `-portable` folder without installing.
 
-<details>
-<summary>Optional npx installation</summary>
+Requires **Windows 10 or 11, x64**, and the [Microsoft Edge WebView2 Runtime](https://developer.microsoft.com/microsoft-edge/webview2/), which Windows 11 includes. The executables are unsigned, so Windows SmartScreen asks for confirmation the first time. `SHA256SUMS.txt` and the run summary list the checksums of each build, and the summary names the commit it was built from.
 
-With Node.js 20 or newer:
-
-```powershell
-npx --yes https://github.com/gregomuraca/markedit-windows/releases/download/v0.4.0/markedit-windows-launcher-0.4.0.tgz
-```
-
-The small launcher verifies and installs the Windows release in your user profile, creates a Start menu shortcut, and opens the app. It is hosted on GitHub, not the npm registry. Use `--install-only` to skip opening the app, or `--help` for options. [Installer source](launcher/install.ps1).
-
-</details>
-
-To update a portable copy, close MarkEdit and replace its app files with the new release. Keep your Markdown documents and their `assets` folders together.
+To update, run a newer setup file over the installed copy, or replace the portable folder. Keep your Markdown documents and their `assets` folders together.
 
 ## Using MarkEdit
 
@@ -66,7 +56,7 @@ The app uses explicit saves. Autosave, crash recovery, tabs and math rendering a
 
 ## Contributing
 
-For bugs or focused improvements, [open an issue](https://github.com/gregomuraca/markedit-windows/issues) or a pull request. Please keep changes focused on a simple Windows Markdown editor.
+For bugs or focused improvements to the original project, [open an issue](https://github.com/gregomuraca/markedit-windows/issues) or a pull request there. Please keep changes focused on a simple Windows Markdown editor.
 
 See [development instructions](DEVELOPMENT.md) to build and test the app.
 
